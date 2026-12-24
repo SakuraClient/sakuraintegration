@@ -4,6 +4,7 @@ A plugin that lets your server work with [Sakura](https://sakuraclient.com) play
 
 - **Turn off Sakura mods** you don't want on your server.
 - **See who plays on Sakura.**
+- **Add to players' Discord status**: the game, the map, and how the match is going.
 - **Verify your server's address** with Sakura.
 - **Record an arena**, so the players who were in it can watch it again in Sakura's Studio.
 
@@ -65,6 +66,32 @@ Sakura never lets a server turn off **streamer mode**, **break reminders** or **
 
 Put `%sakura_badge%` in your tab list or chat format to mark Sakura players. You can change the mark in the config.
 
+## Add to players' Discord status
+
+Sakura shows what a player is doing on their Discord profile, with your server's address and icon. Your server can add the rest:
+
+> **Bed Wars** · play.example.com
+> Lighthouse · Final 4
+
+Write it in `plugins/SakuraIntegration/config.yml`, then run `/sakura reload`:
+
+```yaml
+discord-status:
+  game: Bed Wars
+  map: "%bedwars_arena%"
+  state: "%bedwars_team% team"
+```
+
+- `game` is what's being played, `map` is where, and `state` is how it stands: the score, who's left, *In the lobby*. Leave out what you don't need.
+- Placeholders from [PlaceholderAPI](https://modrinth.com/plugin/placeholderapi) work on Paper. A line whose placeholder has no answer isn't shown.
+- A world can have its own `discord-status` under `worlds`, and on Velocity a server can have its own under `servers`. The proxy has no placeholders, so put what changes with the match in the Paper server's config. What the Paper server says comes first.
+- It's checked every few seconds and shown at most every ten, so it can follow a match but not a stopwatch.
+- `/sakura status <player>` says what's added for a player, and what was left out and why.
+
+**What Sakura shows.** Each line is short plain text: at most 32 characters, with colours, symbols and emoji taken out. A line with a link, an address, an invite or a bad word is left out. The picture, the buttons and your server's address are always Sakura's. While a player listens to music, the song keeps its place and only the map stands beside it.
+
+**It's the player's profile.** They can turn this off, and it never shows while they hide the server or the game, use streamer mode, or are invisible. The plugin can't tell which, so please don't ask players to turn it on. It goes away when they leave your server.
+
 ## Verify your address
 
 ```
@@ -96,7 +123,8 @@ All need the `sakura.admin` permission (ops have it). On Velocity, use `/sakurav
 
 | Command | Does |
 | --- | --- |
-| `/sakura status` | Version, Sakura players online, mods off, verified addresses |
+| `/sakura status` | Version, Sakura players online, mods off, what's added to Discord, verified addresses |
+| `/sakura status <player>` | What's added to this player's Discord status, and what's left out |
 | `/sakura players` | Who's on Sakura |
 | `/sakura verify <address>` | Verifies your address |
 | `/sakura reload` | Reloads the config |
@@ -120,7 +148,15 @@ boolean onSakura = sakura.isSakura(player.getUniqueId());
 sakura.player(player.getUniqueId()).ifPresent(p -> p.disableMods(List.of("freelook")));
 // ...and give it back after.
 sakura.player(player.getUniqueId()).ifPresent(SakuraPlayer::clearMods);
+
+// Add the match to their Discord status, and change it as often as it changes...
+sakura.player(player.getUniqueId()).ifPresent(p -> p.setDiscordStatus(DiscordStatus.builder()
+        .game("Bed Wars").map("Lighthouse").state("Final 4").startedAt(matchStart).build()));
+// ...and take it back when it ends.
+sakura.player(player.getUniqueId()).ifPresent(SakuraPlayer::clearDiscordStatus);
 ```
+
+`startedAt` is when the match started, in milliseconds: the status counts up from it. A part you leave out is the config's, when it has one.
 
 `SakuraPlayerJoinEvent` fires when a player's game says it's Sakura, a second or so after they join. That's the game's word, not a proof: fine for showing a mark, not for handing out rewards.
 

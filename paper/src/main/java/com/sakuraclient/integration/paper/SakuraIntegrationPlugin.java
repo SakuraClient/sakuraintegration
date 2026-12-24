@@ -1,8 +1,10 @@
 package com.sakuraclient.integration.paper;
 
+import com.sakuraclient.integration.api.DiscordStatus;
 import com.sakuraclient.integration.api.SakuraIntegration;
 import com.sakuraclient.integration.core.Mods;
 import com.sakuraclient.integration.core.Players;
+import com.sakuraclient.integration.core.StatusConfig;
 import com.sakuraclient.integration.core.Verifier;
 import com.sakuraclient.integration.paper.record.Recordings;
 import com.sakuraclient.integration.wire.Wire;
@@ -29,6 +31,9 @@ import java.util.UUID;
  * has one) and whatever another plugin set for them. It's sent again when
  * they change world or the configuration reloads.
  *
+ * <p>It adds to their Discord status what the configuration's {@code discord-status} says (their world's own, if it has
+ * one), its placeholders answered by PlaceholderAPI, under what another plugin set for them.
+ *
  * <p>It also records arenas ({@link Recordings}): every player and block of a box of chunks, offered to the players'
  * games once the recording stops.
  */
@@ -41,7 +46,12 @@ public final class SakuraIntegrationPlugin extends JavaPlugin implements Players
 
     private volatile Set<String> disabledMods = Collections.emptySet();
     private volatile Map<String, Set<String>> worldMods = Collections.emptyMap();
+    private volatile StatusConfig status = StatusConfig.NONE;
+    private volatile Map<String, StatusConfig> worldStatus = Collections.emptyMap();
     private volatile String badge = "";
+    /** Whether PlaceholderAPI is here, and whether it has failed once (said once in the log). */
+    private boolean placeholders;
+    private boolean placeholdersFailed;
 
     @Override
     public void onEnable() {
@@ -75,7 +85,9 @@ public final class SakuraIntegrationPlugin extends JavaPlugin implements Players
 
         if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
             new SakuraExpansion(this).register();
+            placeholders = true;
         }
+        getServer().getScheduler().runTaskTimer(this, () -> players.tick(System.currentTimeMillis()), 20L, 20L);
 
         // A reload (/reload, a plugin manager) leaves players online: greet them again.
         for (Player p : Bukkit.getOnlinePlayers()) {
@@ -96,16 +108,30 @@ public final class SakuraIntegrationPlugin extends JavaPlugin implements Players
     void readConfig() {
         reloadConfig();
         disabledMods = Mods.clean(getConfig().getStringList("disabled-mods"));
+        status = status(getConfig().getConfigurationSection("discord-status"));
         Map<String, Set<String>> worlds = new HashMap<>();
+        Map<String, StatusConfig> statuses = new HashMap<>();
         ConfigurationSection section = getConfig().getConfigurationSection("worlds");
         if (section != null) {
             for (String world : section.getKeys(false)) {
-                worlds.put(world, Mods.clean(section.getStringList(world + ".disabled-mods")));
+                // A world that names only one of the two keeps the server's other.
+                if (section.contains(world + ".disabled-mods") || !section.contains(world + ".discord-status")) {
+                    worlds.put(world, Mods.clean(section.getStringList(world + ".disabled-mods")));
+                }
+                if (section.contains(world + ".discord-status")) {
+                    statuses.put(world, status(section.getConfigurationSection(world + ".discord-status")));
+                }
             }
         }
         worldMods = Collections.unmodifiableMap(worlds);
+        worldStatus = Collections.unmodifiableMap(statuses);
+        StatusConfig.forgetUnanswered();
         badge = getConfig().getString("placeholders.badge", "");
         if (recordings != null) recordings.readConfig(getConfig());
+    }
+
+    private static StatusConfig status(ConfigurationSection section) {
+        return section == null ? StatusConfig.NONE : StatusConfig.of(section::getString);
     }
 
     void sendHello(Player p) {
@@ -146,6 +172,14 @@ public final class SakuraIntegrationPlugin extends JavaPlugin implements Players
         return worldMods;
     }
 
+    StatusConfig globalStatus() {
+        return status;
+    }
+
+    Map<String, StatusConfig> worldStatus() {
+        return worldStatus;
+    }
+
     // ── Players.Platform ─────────────────────────────────────────────────
 
     @Override
@@ -156,6 +190,28 @@ public final class SakuraIntegrationPlugin extends JavaPlugin implements Players
             if (world != null) return world;
         }
         return disabledMods;
+    }
+
+    @Override
+    public DiscordStatus configuredStatus(UUID id) {
+        Player p = Bukkit.getPlayer(id);
+        if (p == null) return DiscordStatus.empty();
+        StatusConfig world = worldStatus.get(p.getWorld().getName());
+        return (world != null ? world : status).status(text -> fill(p, text));
+    }
+
+    /** A text with its placeholders answered for this player, by whatever expansions the server has. */
+    private String fill(Player p, String text) {
+        if (!placeholders) return text;
+        try {
+            return SakuraExpansion.fill(p, text);
+        } catch (RuntimeException | LinkageError e) {
+            if (!placeholdersFailed) {
+                placeholdersFailed = true;
+                getLogger().warning("A placeholder in discord-status failed: " + e);
+            }
+            return "";
+        }
     }
 
     @Override

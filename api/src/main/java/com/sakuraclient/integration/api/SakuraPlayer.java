@@ -45,4 +45,21 @@ public interface SakuraPlayer {
 
     /** Empties this player's own set. */
     void clearMods();
+
+    /**
+     * Adds this to the player's Discord status, in place of what was set for them before. A part left empty is the
+     * configuration's, when it has one. It stays until you change or clear it, or they leave this server. Call it as
+     * often as things change: it's sent at most every two seconds, and shown at most every ten.
+     */
+    void setDiscordStatus(DiscordStatus status);
+
+    /** Takes back what {@link #setDiscordStatus} set; the configuration's stays. */
+    void clearDiscordStatus();
+
+    /**
+     * What this server adds to the player's Discord status right now (yours over the configuration's), as it's sent:
+     * without the lines that can't be shown. Empty when there's nothing, or their Sakura is too old to take it. It
+     * says nothing about whether the player shows it.
+     */
+    DiscordStatus discordStatus();
 }

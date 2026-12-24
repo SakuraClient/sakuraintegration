@@ -1,7 +1,9 @@
 package com.sakuraclient.integration.paper;
 
+import me.clip.placeholderapi.PlaceholderAPI;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.entity.Player;
 
 /**
  * PlaceholderAPI: {@code %sakura_using%}, {@code %sakura_badge%} and
@@ -13,6 +15,11 @@ final class SakuraExpansion extends PlaceholderExpansion {
 
     SakuraExpansion(SakuraIntegrationPlugin plugin) {
         this.plugin = plugin;
+    }
+
+    /** A text with every placeholder in it answered for this player; one nothing answers stays as it was written. */
+    static String fill(Player player, String text) {
+        return PlaceholderAPI.setPlaceholders(player, text);
     }
 
     @Override

@@ -1,6 +1,8 @@
 package com.sakuraclient.integration.paper;
 
 import com.sakuraclient.integration.api.SakuraPlayer;
+import com.sakuraclient.integration.core.StatusConfig;
+import com.sakuraclient.integration.core.StatusReport;
 import com.sakuraclient.integration.paper.record.Recordings;
 import com.sakuraclient.integration.record.RecordingStore;
 import org.bukkit.Bukkit;
@@ -21,7 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** {@code /sakura status | players | verify <address> | reload | record start|stop|mark|list}. */
+/** {@code /sakura status [player] | players | verify <address> | reload | record start|stop|mark|list}. */
 final class SakuraCommand implements TabExecutor {
 
     private static final List<String> SUBCOMMANDS = Arrays.asList("status", "players", "verify", "reload", "record");
@@ -38,7 +40,8 @@ final class SakuraCommand implements TabExecutor {
         String sub = args.length == 0 ? "status" : args[0].toLowerCase(Locale.ROOT);
         switch (sub) {
             case "status":
-                status(sender);
+                if (args.length > 1) status(sender, args[1]);
+                else status(sender);
                 return true;
             case "players":
                 players(sender);
@@ -49,13 +52,14 @@ final class SakuraCommand implements TabExecutor {
             case "reload":
                 plugin.readConfig();
                 plugin.players().refreshAll();
+                plugin.players().statusChanged();
                 say(sender, "Reloaded. Every Sakura player has the new list.");
                 return true;
             case "record":
                 record(sender, label, Arrays.copyOfRange(args, 1, args.length));
                 return true;
             default:
-                say(sender, "/" + label + " status | players | verify <address> | reload | record");
+                say(sender, "/" + label + " status [player] | players | verify <address> | reload | record");
                 return true;
         }
     }
@@ -73,10 +77,30 @@ final class SakuraCommand implements TabExecutor {
         if (!unknown.isEmpty()) {
             say(sender, ChatColor.GOLD + "Not Sakura mods (a typo?): " + String.join(", ", unknown));
         }
+        if (!plugin.globalStatus().isEmpty() || !plugin.worldStatus().isEmpty()) {
+            say(sender, "Discord status: " + plugin.globalStatus());
+            for (Map.Entry<String, StatusConfig> world : plugin.worldStatus().entrySet()) {
+                say(sender, "  in " + world.getKey() + ": " + world.getValue());
+            }
+            List<String> unanswered = StatusConfig.unanswered();
+            if (!unanswered.isEmpty()) {
+                say(sender, ChatColor.GOLD + "Placeholders nothing answers (is PlaceholderAPI's expansion for them installed?): "
+                        + String.join(", ", unanswered));
+            }
+        }
         List<String> addresses = plugin.verifier().addresses();
         say(sender, addresses.isEmpty()
                 ? "No verified address yet: /sakura verify <address>"
                 : "Verified: " + String.join(", ", addresses));
+    }
+
+    private void status(CommandSender sender, String name) {
+        Player p = Bukkit.getPlayerExact(name);
+        if (p == null) {
+            say(sender, name + " isn't online.");
+            return;
+        }
+        for (String line : StatusReport.lines(plugin.players(), p.getUniqueId(), p.getName())) say(sender, line);
     }
 
     private void players(CommandSender sender) {
@@ -238,6 +262,7 @@ final class SakuraCommand implements TabExecutor {
         List<String> from;
         if (args.length == 1) from = SUBCOMMANDS;
         else if (args.length == 2 && "record".equalsIgnoreCase(args[0])) from = RECORD;
+        else if (args.length == 2 && "status".equalsIgnoreCase(args[0])) return null; // the players online
         else return Collections.emptyList();
         List<String> out = new ArrayList<>();
         String typed = args[args.length - 1].toLowerCase(Locale.ROOT);

@@ -12,3 +12,22 @@ disabled-mods: []
 servers: {}
 #  bedwars:
 #    disabled-mods: [freelook, minimap]
+#    discord-status:
+#      game: Bed Wars
+
+# What your network adds to Sakura players' Discord status, beside its address:
+#
+#   Bed Wars · play.example.com
+#   Lighthouse · Final 4
+#
+# Each is one short plain line, at most 32 characters, and any of them can stay
+# empty. A backend's own (above) is used instead of this one while a player is on
+# it. For what changes with the match (the map, the score), use the plugin's
+# config on that Paper server, where placeholders work: what it says comes first.
+discord-status:
+  # What's being played.
+  game: ""
+  # Where: the map, the part of your network.
+  map: ""
+  # How it stands.
+  state: ""

@@ -41,6 +41,11 @@ public final class Wire {
 
     /** A {@link ClientHello} feature: the client takes the server's recordings ({@link RecordingOffer}). */
     public static final String FEATURE_RECORDINGS = "recordings";
+    /**
+     * A {@link ClientHello} feature: the client reads {@link Status}. It says what the client knows, never whether the
+     * player shows it: that's theirs alone, and nothing tells the server.
+     */
+    public static final String FEATURE_STATUS = "status";
 
     /** {@link RecordingRefused}: the id isn't a recording offered to this player. */
     public static final String REFUSED_NOT_OFFERED = "not_offered";
@@ -54,6 +59,7 @@ public final class Wire {
     public static final int RECORDING_GET = 4;
     public static final int RECORDING_PART = 5;
     public static final int RECORDING_REFUSED = 6;
+    public static final int STATUS = 7;
 
     private Wire() {}
 
@@ -192,6 +198,40 @@ public final class Wire {
         @Override public int id() { return RECORDING_REFUSED; }
     }
 
+    /**
+     * Server → client: what this scope adds to the player's Discord status, the whole of it (every field empty: nothing).
+     * Three short plain texts ({@link StatusText} reads them, on both sides) and how long the match has run. The client
+     * decides where they go and whether they show; there is no picture, button, link or secret to send. The plugin says
+     * it again now and then, and a client that hears nothing for a while forgets it.
+     */
+    public static final class Status implements Message {
+        public final int scope;
+        /** What's being played: {@code Bed Wars}. */
+        public final String game;
+        /** Where: {@code Lighthouse}. */
+        public final String map;
+        /** How it stands: {@code Final 4}, {@code 3–1}, {@code In the lobby}. */
+        public final String state;
+        /** How long the match has run, in ms, so neither side's clock matters; {@link #NO_CLOCK} when it isn't said. */
+        public final long runningMs;
+
+        public static final long NO_CLOCK = -1;
+
+        public Status(int scope, String game, String map, String state, long runningMs) {
+            this.scope = scope;
+            this.game = game == null ? "" : game;
+            this.map = map == null ? "" : map;
+            this.state = state == null ? "" : state;
+            this.runningMs = runningMs < 0 ? NO_CLOCK : runningMs;
+        }
+
+        public boolean isEmpty() {
+            return game.isEmpty() && map.isEmpty() && state.isEmpty() && runningMs < 0;
+        }
+
+        @Override public int id() { return STATUS; }
+    }
+
     /** A message that breaks the rules above. */
     public static final class WireException extends Exception {
         public WireException(String message) {
@@ -264,6 +304,14 @@ public final class Wire {
             RecordingRefused r = (RecordingRefused) m;
             writeString(out, r.recording);
             writeString(out, r.reason);
+        } else if (m instanceof Status) {
+            Status s = (Status) m;
+            out.write(s.scope);
+            writeString(out, s.game);
+            writeString(out, s.map);
+            writeString(out, s.state);
+            // One more than it is, so none (-1) is a single 0.
+            writeVarLong(out, s.runningMs + 1);
         } else {
             throw new IllegalArgumentException("not a message: " + m);
         }
@@ -339,6 +387,8 @@ public final class Wire {
                 return new RecordingPart(r.string(), r.varLong(), r.bytes());
             case RECORDING_REFUSED:
                 return new RecordingRefused(r.string(), r.string());
+            case STATUS:
+                return new Status(r.u8(), r.string(), r.string(), r.string(), r.more() ? r.varLong() - 1 : Status.NO_CLOCK);
             default:
                 return null;
         }

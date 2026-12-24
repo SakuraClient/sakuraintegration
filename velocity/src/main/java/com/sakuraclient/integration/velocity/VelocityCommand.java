@@ -1,6 +1,8 @@
 package com.sakuraclient.integration.velocity;
 
 import com.sakuraclient.integration.api.SakuraPlayer;
+import com.sakuraclient.integration.core.StatusConfig;
+import com.sakuraclient.integration.core.StatusReport;
 import com.velocitypowered.api.command.CommandSource;
 import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.proxy.Player;
@@ -14,7 +16,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** {@code /sakuravelocity status | players | verify <address> | reload}. */
+/** {@code /sakuravelocity status [player] | players | verify <address> | reload}. */
 final class VelocityCommand implements SimpleCommand {
 
     private static final List<String> SUBCOMMANDS = List.of("status", "players", "verify", "reload");
@@ -36,7 +38,10 @@ final class VelocityCommand implements SimpleCommand {
         String[] args = invocation.arguments();
         String sub = args.length == 0 ? "status" : args[0].toLowerCase(Locale.ROOT);
         switch (sub) {
-            case "status" -> status(source);
+            case "status" -> {
+                if (args.length > 1) status(source, args[1]);
+                else status(source);
+            }
             case "players" -> players(source);
             case "verify" -> {
                 String address = args.length > 1 ? args[1] : "";
@@ -47,9 +52,10 @@ final class VelocityCommand implements SimpleCommand {
             case "reload" -> {
                 plugin.readConfig();
                 plugin.players().refreshAll();
+                plugin.players().statusChanged();
                 say(source, "Reloaded. Every Sakura player has the new list.");
             }
-            default -> say(source, "/" + invocation.alias() + " status | players | verify <address> | reload");
+            default -> say(source, "/" + invocation.alias() + " status [player] | players | verify <address> | reload");
         }
     }
 
@@ -64,10 +70,27 @@ final class VelocityCommand implements SimpleCommand {
         }
         Set<String> unknown = plugin.players().unknown(plugin.configuredIds());
         if (!unknown.isEmpty()) say(source, "Not Sakura mods (a typo?): " + String.join(", ", unknown));
+        if (!plugin.globalStatus().isEmpty() || !plugin.serverStatus().isEmpty()) {
+            say(source, "Discord status: " + plugin.globalStatus());
+            for (Map.Entry<String, StatusConfig> server : plugin.serverStatus().entrySet()) {
+                say(source, "  on " + server.getKey() + ": " + server.getValue());
+            }
+            List<String> unanswered = StatusConfig.unanswered();
+            if (!unanswered.isEmpty()) say(source, "Placeholders don't work on a proxy, only on your Paper servers: " + String.join(", ", unanswered));
+        }
         List<String> addresses = plugin.verifier().addresses();
         say(source, addresses.isEmpty()
                 ? "No verified address yet: /sakuravelocity verify <address>"
                 : "Verified: " + String.join(", ", addresses));
+    }
+
+    private void status(CommandSource source, String name) {
+        Player p = plugin.proxy().getPlayer(name).orElse(null);
+        if (p == null) {
+            say(source, name + " isn't online.");
+            return;
+        }
+        for (String line : StatusReport.lines(plugin.players(), p.getUniqueId(), p.getUsername())) say(source, line);
     }
 
     private void players(CommandSource source) {

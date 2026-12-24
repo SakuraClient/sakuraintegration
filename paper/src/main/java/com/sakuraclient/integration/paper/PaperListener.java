@@ -9,6 +9,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRegisterChannelEvent;
+import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 
 /** The handshake, the answers, the moments a player's set can change, and a player's game asking for a recording. */
@@ -52,6 +53,13 @@ final class PaperListener implements Listener, PluginMessageListener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onWorld(PlayerChangedWorldEvent event) {
         plugin.players().refresh(event.getPlayer().getUniqueId());
+        plugin.players().statusChanged(event.getPlayer().getUniqueId());
+    }
+
+    /** This plugin is stopping (a reload, a plugin manager), and may still speak: nothing of the server's stays on a status. */
+    @EventHandler
+    public void onDisable(PluginDisableEvent event) {
+        if (event.getPlugin() == plugin) plugin.players().withdrawStatuses();
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

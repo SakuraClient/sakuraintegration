@@ -142,6 +142,35 @@ class WireTest {
     }
 
     @Test
+    void statusRoundTrips() throws Exception {
+        Wire.Status s = (Wire.Status) Wire.decode(Wire.encode(new Wire.Status(Wire.SCOPE_SERVER, "Bed Wars", "Lighthouse", "Final 4", 754_000L)));
+        assertEquals(Wire.SCOPE_SERVER, s.scope);
+        assertEquals("Bed Wars", s.game);
+        assertEquals("Lighthouse", s.map);
+        assertEquals("Final 4", s.state);
+        assertEquals(754_000L, s.runningMs);
+        assertFalse(s.isEmpty());
+        Wire.Status none = (Wire.Status) Wire.decode(Wire.encode(new Wire.Status(Wire.SCOPE_NETWORK, null, "", null, Wire.Status.NO_CLOCK)));
+        assertEquals(Wire.SCOPE_NETWORK, none.scope);
+        assertEquals(Wire.Status.NO_CLOCK, none.runningMs);
+        assertTrue(none.isEmpty());
+        // A match that starts this moment has a clock.
+        assertEquals(0, ((Wire.Status) Wire.decode(Wire.encode(new Wire.Status(0, "", "", "", 0)))).runningMs);
+    }
+
+    /** The exact bytes, so the client's copy and this one can't drift unnoticed. */
+    @Test
+    void statusBytesAreFixed() throws Exception {
+        assertArrayEquals(new byte[] {7, 0, 2, 'B', 'W', 1, 'L', 0, (byte) 0xE9, 0x07}, Wire.encode(new Wire.Status(0, "BW", "L", "", 1000)));
+        // Without the clock's field it has none, and more after it is a newer plugin's.
+        assertEquals(Wire.Status.NO_CLOCK, ((Wire.Status) Wire.decode(new byte[] {7, 0, 0, 0, 0})).runningMs);
+        assertEquals("L", ((Wire.Status) Wire.decode(new byte[] {7, 0, 0, 1, 'L', 0, 0, 9, 9, 9})).map);
+        // A clock no match has (every bit set) is read as none, never as a negative time.
+        assertEquals(Wire.Status.NO_CLOCK, ((Wire.Status) Wire.decode(new byte[] {7, 0, 0, 0, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1})).runningMs);
+        assertThrows(Wire.WireException.class, () -> Wire.decode(new byte[] {7, 0, 5, 'a'}));
+    }
+
+    @Test
     void recordingIds() {
         assertTrue(Wire.isRecordingId("2026-11-12_14-03-22"));
         assertTrue(Wire.isRecordingId("BedWars_4"));
